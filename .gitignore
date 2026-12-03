@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+menubar/build/
+.DS_Store
+*.db
+*.db-wal
+*.db-shm

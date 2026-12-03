@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络流量监控</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f3f3f3;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --other: #b4b4b4; --good: #006c10; --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --other: #5c5c5c; --good: #53c556; --accent: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--surface-1);
+  border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 24px;
+  padding: 10px 24px; }
+header h1 { font-size: 16px; margin: 0; font-weight: 600; white-space: nowrap; }
+nav { display: flex; gap: 4px; }
+nav button, .seg button { border: 0; background: transparent; color: var(--text-secondary);
+  padding: 6px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
+nav button:hover, .seg button:hover { background: var(--surface-2); }
+nav button.on, .seg button.on { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.hdr-rate { margin-left: auto; display: flex; gap: 18px; font-variant-numeric: tabular-nums;
+  color: var(--text-secondary); white-space: nowrap; }
+.hdr-rate b { color: var(--text-primary); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); display: inline-block;
+  margin-right: 6px; vertical-align: 1px; }
+.dot.live { background: #0aac23; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
+.view { display: none; } .view.on { display: block; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
+  margin-bottom: 16px; }
+.card, .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; }
+.card { padding: 12px 16px; }
+.card .k { color: var(--text-secondary); font-size: 12px; }
+.card .v { font-size: 22px; font-weight: 600; margin-top: 2px; }
+.card .sub { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.panel { padding: 16px; margin-bottom: 16px; }
+.panel-h { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.panel-h h2 { font-size: 14px; margin: 0; font-weight: 600; }
+.panel-h .grow { flex: 1; }
+.muted { color: var(--text-secondary); }
+.small { font-size: 12px; }
+.seg { display: inline-flex; gap: 2px; background: var(--page); border-radius: 8px; padding: 2px; }
+.seg button { padding: 4px 10px; font-size: 13px; }
+.btn { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.btn:hover { background: var(--surface-2); }
+label.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { font-weight: 500; color: var(--text-secondary); font-size: 12px; cursor: default; }
+th.sort { cursor: pointer; } th.sort:hover { color: var(--text-primary); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--surface-2); }
+.app { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.app .nm { overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.ico { width: 22px; height: 22px; border-radius: 5px; flex: none; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11px; font-weight: 600; color: #fff; background: var(--other); overflow: hidden; }
+.ico img { width: 22px; height: 22px; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--text-secondary); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); min-width: 120px; gap: 2px; }
+.bar i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.legend span.off { opacity: .35; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; z-index: 3;
+  min-width: 160px; display: none; }
+.tip .t { color: var(--text-secondary); margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.tip .r b { font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 12px; }
+.grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } .hdr-rate { display: none; } }
+.empty { padding: 30px; text-align: center; color: var(--text-secondary); }
+dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(900px, 94vw);
+  background: var(--surface-1); color: var(--text-primary); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+.dlg-h { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.dlg-h .ico, .dlg-h .ico img { width: 32px; height: 32px; }
+.dlg-b { padding: 16px 18px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; margin-bottom: 14px; }
+.kv div:nth-child(odd) { color: var(--text-secondary); }
+.kv div { overflow-wrap: anywhere; }
+.spark { display: block; }
+
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot" id="liveDot"></span>网络流量监控</h1>
+  <nav id="nav">
+    <button data-v="live" class="on">实时</button>
+    <button data-v="history">历史</button>
+    <button data-v="rank">排行</button>
+  </nav>
+  <div class="hdr-rate"><span>↓ <b id="hRx">–</b></span><span>↑ <b id="hTx">–</b></span></div>
+</header>
+
+<main>
+<!-- ===================== 实时 ===================== -->
+<section class="view on" id="v-live">
+  <div class="cards">
+    <div class="card"><div class="k">下载速率</div><div class="v" id="cRx">–</div><div class="sub" id="cRxP"></div></div>
+    <div class="card"><div class="k">上传速率</div><div class="v" id="cTx">–</div><div class="sub" id="cTxP"></div></div>
+    <div class="card"><div class="k">今日下载 / 上传</div><div class="v" id="cToday">–</div><div class="sub" id="cTodayP"></div></div>
+    <div class="card"><div class="k">本月下载 / 上传</div><div class="v" id="cMonth">–</div><div class="sub" id="cMonthP"></div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-h"><h2>整机速率</h2><span class="muted small">最近 5 分钟，不含代理进程自身的转发流量</span></div>
+    <div class="chart" id="liveChart"></div>
+    <div class="legend"><span><i class="swatch" style="background:var(--s1)"></i>下载</span><span><i class="swatch" style="background:var(--s2)"></i>上传</span></div>
+  </div>
+  <div class="panel">
+    <div class="panel-h">
+      <h2>各应用实时速率</h2><span class="grow"></span>
+      <label class="chk"><input type="checkbox" id="showIdle">显示最近 5 分钟内空闲的应用</label>
+    </div>
+    <table>
+      <thead><tr><th>应用</th><th class="num">下载</th><th class="num">上传</th><th class="num">经代理</th><th>最近 60 秒</th></tr></thead>
+      <tbody id="liveBody"></tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <div class="panel-h"><h2>代理 / 隧道进程</h2>
+      <span class="muted small">这些进程转发的是其他应用的流量，单独列出，不计入上面的合计。</span></div>
+    <div id="proxyBox" class="small muted"></div>
+  </div>
+</section>
+
+<!-- ===================== 历史 ===================== -->
+<section class="view" id="v-history">
+  <div class="panel">
+    <div class="panel-h">
+      <div class="seg" id="hRange">
+        <button data-r="3h">3 小时</button><button data-r="today" class="on">今天</button>
+        <button data-r="24h">24 小时</button><button data-r="7d">7 天</button>
+        <button data-r="30d">30 天</button><button data-r="month">本月</button>
+        <button data-r="lastmonth">上月</button><button data-r="365d">12 个月</button>
+      </div>
+      <div class="seg" id="hMetric">
+        <button data-m="both" class="on">合计</button><button data-m="rx">下载</button><button data-m="tx">上传</button>
+      </div>
+      <span class="grow"></span>
+      <a class="btn" id="csvBtn" href="#">导出 CSV</a>
+    </div>
+    <div class="cards" id="hCards"></div>
+    <div class="chart" id="histChart"></div>
+    <div class="legend" id="histLegend"></div>
+    <div class="muted small" id="histNote" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<!-- ===================== 排行 ===================== -->
+<section class="view" id="v-rank">
+  <div class="panel">
+    <div class="panel-h">
+      <div class="seg" id="rRange">
+        <button data-r="today" class="on">今天</button><button data-r="yesterday">昨天</button>
+        <button data-r="7d">7 天</button><button data-r="30d">30 天</button>
+        <button data-r="month">本月</button><button data-r="lastmonth">上月</button><button data-r="365d">12 个月</button>
+      </div>
+      <div class="seg" id="rCat">
+        <button data-c="all" class="on">全部</button><button data-c="app">应用</button>
+        <button data-c="system">系统服务</button><button data-c="cli">命令行</button><button data-c="proxy">代理</button>
+      </div>
+      <span class="grow"></span>
+      <input type="search" id="rSearch" placeholder="搜索应用" class="btn" style="width:160px">
+    </div>
+    <table>
+      <thead><tr>
+        <th>#</th><th>应用</th>
+        <th class="num sort" data-k="rx">下载</th><th class="num sort" data-k="tx">上传</th>
+        <th class="num sort" data-k="total">合计 ▾</th><th class="num sort" data-k="prx">经代理</th>
+        <th>占比</th>
+      </tr></thead>
+      <tbody id="rankBody"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h"><span id="dIco"></span><div><div id="dName" style="font-weight:600"></div><div id="dSub" class="muted small"></div></div>
+    <span style="flex:1"></span><button class="btn" onclick="dlg.close()">关闭</button></div>
+  <div class="dlg-b">
+    <div class="kv" id="dKv"></div>
+    <div class="panel-h"><h2>最近 48 小时</h2><span class="muted small">每小时</span></div>
+    <div class="chart" id="dHour"></div>
+    <div class="panel-h" style="margin-top:18px"><h2>最近 30 天</h2><span class="muted small">每天</span></div>
+    <div class="chart" id="dDay"></div>
+    <div class="legend"><span><i class="swatch" style="background:var(--s1)"></i>下载</span><span><i class="swatch" style="background:var(--s2)"></i>上传</span></div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CAT = { app: "应用", system: "系统服务", cli: "命令行", proxy: "代理", other: "其他" };
+
+function fmtBytes(n, digits = 1) {
+  if (!n) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? n.toFixed(0) : n.toFixed(n >= 100 ? 0 : digits)) + " " + u[i];
+}
+const fmtRate = n => fmtBytes(n) + "/s";
+const pad = n => String(n).padStart(2, "0");
+function fmtTime(ts, gran) {
+  const d = new Date(ts * 1000);
+  if (gran === "1d") return `${d.getMonth() + 1}/${d.getDate()}`;
+  if (gran === "1h") return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:00`;
+  if (gran === "10s" || gran === "1s") return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(path + " " + r.status);
+  return r.json();
+}
+
+/* ---------- stable app colors: color follows the entity ---------- */
+const SLOTS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8"];
+const appColor = new Map();
+function colorFor(id) {
+  if (id == null) return css("--other");
+  if (!appColor.has(id)) appColor.set(id, appColor.size < SLOTS.length ? SLOTS[appColor.size] : null);
+  const v = appColor.get(id);
+  return v ? css(v) : css("--other");
+}
+
+function icon(id, name, cls = "ico") {
+  const letter = esc((name || "?").trim().charAt(0).toUpperCase());
+  return `<span class="${cls}" data-letter="${letter}"><img src="/api/icon?id=${id}" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.letter"></span>`;
+}
+
+/* ---------- charts (plain SVG) ---------- */
+const SVGNS = "http://www.w3.org/2000/svg";
+function niceMax(v) {
+  if (v <= 0) return 1024;
+  const p = Math.pow(1024, Math.floor(Math.log(v) / Math.log(1024)));
+  const m = v / p;
+  const steps = [1, 2, 4, 5, 8, 10, 16, 20, 25, 40, 50, 64, 100, 128, 200, 256, 400, 512, 800, 1024];
+  return (steps.find(s => s >= m) || 1024) * p;
+}
+
+/**
+ * Draw a chart. kind: "line" | "stack" (stacked bars).
+ * opts: { ts:[], series:[{name, color, values:[]}], gran, height, fmtY, tipFmt }
+ */
+function drawChart(host, kind, opts) {
+  const W = host.clientWidth || 800, H = opts.height || 220;
+  const m = { l: 64, r: 8, t: 8, b: 24 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const n = opts.ts.length;
+  const series = opts.series.filter(s => !s.hidden);
+  let maxV = 0;
+  for (let i = 0; i < n; i++) {
+    if (kind === "stack") { let s = 0; for (const se of series) s += se.values[i] || 0; maxV = Math.max(maxV, s); }
+    else for (const se of series) maxV = Math.max(maxV, se.values[i] || 0);
+  }
+  const top = niceMax(maxV * 1.05);
+  const y = v => m.t + ih - (v / top) * ih;
+  const slot = iw / Math.max(n, 1);
+  const x = i => kind === "stack" ? m.l + slot * i + slot / 2 : m.l + (n <= 1 ? iw / 2 : (iw * i) / (n - 1));
+  const fmtY = opts.fmtY || fmtBytes;
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  for (let k = 0; k <= 4; k++) {
+    const v = (top * k) / 4, yy = y(v);
+    svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}" stroke="${k ? css("--grid") : css("--axis")}" stroke-width="1"/>`;
+    svg += `<text x="${m.l - 8}" y="${yy + 4}" text-anchor="end">${fmtY(v)}</text>`;
+  }
+  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 80))));
+  for (let i = 0; i < n; i += labelEvery)
+    svg += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtTime(opts.ts[i], opts.gran)}</text>`;
+
+  if (kind === "stack") {
+    const bw = Math.max(1, Math.min(slot - 2, 28));
+    const surf = css("--surface-1");
+    for (let i = 0; i < n; i++) {
+      let acc = 0;
+      const vis = series.filter(se => (se.values[i] || 0) > 0);
+      vis.forEach((se, j) => {
+        const v = se.values[i]; const y0 = y(acc), y1 = y(acc + v); acc += v;
+        const h = Math.max(0, y0 - y1);
+        if (h < 0.5) return;
+        const isTop = j === vis.length - 1, r = isTop ? Math.min(4, bw / 2, h) : 0;
+        const x0 = x(i) - bw / 2;
+        const d = r
+          ? `M${x0},${y0} V${y1 + r} Q${x0},${y1} ${x0 + r},${y1} H${x0 + bw - r} Q${x0 + bw},${y1} ${x0 + bw},${y1 + r} V${y0} Z`
+          : `M${x0},${y0} V${y1} H${x0 + bw} V${y0} Z`;
+        svg += `<path d="${d}" fill="${se.color}" stroke="${surf}" stroke-width="${bw > 6 ? 1 : 0}"/>`;
+      });
+    }
+  } else {
+    for (const se of series) {
+      const pts = se.values.map((v, i) => `${x(i).toFixed(1)},${y(v || 0).toFixed(1)}`).join(" ");
+      svg += `<polyline points="${pts}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+  }
+  svg += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="${css("--axis")}" stroke-width="1" style="display:none"/>`;
+  svg += `<rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
+  host.innerHTML = svg + `<div class="tip"></div>`;
+
+  const hit = $(".hit", host), tip = $(".tip", host), xh = $(".xh", host);
+  hit.addEventListener("mousemove", ev => {
+    const rect = host.querySelector("svg").getBoundingClientRect();
+    const px = (ev.clientX - rect.left) * (W / rect.width);
+    let i = kind === "stack" ? Math.floor((px - m.l) / slot) : Math.round(((px - m.l) / iw) * (n - 1));
+    i = Math.max(0, Math.min(n - 1, i));
+    if (!n) return;
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.style.display = "";
+    const rows = series.map(se => ({ se, v: se.values[i] || 0 }));
+    if (kind === "stack") rows.sort((a, b) => b.v - a.v);
+    const total = rows.reduce((s, r) => s + r.v, 0);
+    let html = `<div class="t">${fmtTime(opts.ts[i], opts.gran)}</div>`;
+    for (const r of rows.slice(0, 12)) if (r.v || kind !== "stack")
+      html += `<div class="r"><span><i class="swatch" style="background:${r.se.color}"></i>${esc(r.se.name)}</span><b>${fmtY(r.v)}</b></div>`;
+    if (kind === "stack") html += `<div class="r" style="margin-top:4px;border-top:1px solid var(--grid);padding-top:4px"><span>合计</span><b>${fmtY(total)}</b></div>`;
+    tip.innerHTML = html; tip.style.display = "block";
+    const tx = (x(i) / W) * rect.width;
+    tip.style.left = (tx + 14 + tip.offsetWidth > rect.width ? tx - tip.offsetWidth - 14 : tx + 14) + "px";
+    tip.style.top = "8px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
+}
+
+function sparkline(values, color, w = 120, h = 22) {
+  const max = Math.max(1, ...values);
+  const n = values.length;
+  const pts = values.map((v, i) => `${((i / Math.max(1, n - 1)) * (w - 2) + 1).toFixed(1)},${(h - 1 - (v / max) * (h - 3)).toFixed(1)}`).join(" ");
+  return `<svg class="spark" width="${w}" height="${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
+
+/* ---------- navigation ---------- */
+let view = "live";
+$("#nav").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $$("#nav button").forEach(x => x.classList.toggle("on", x === b));
+  view = b.dataset.v;
+  $$(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
+  if (view === "history") loadHistory();
+  if (view === "rank") loadRank();
+});
+function segment(sel, attr, cb) {
+  $(sel).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$(sel + " button").forEach(x => x.classList.toggle("on", x === b));
+    cb(b.dataset[attr]);
+  });
+}
+
+/* ===================== 实时 ===================== */
+const LIVE_N = 300, SPARK_N = 60;
+const liveTotals = [];               // {ts, rx, tx}
+const appHist = new Map();           // id -> {meta, rx:[], tx:[], last}
+let lastSnap = null;
+
+function pushAppSample(id, meta, rx, tx, ts) {
+  let h = appHist.get(id);
+  if (!h) { h = { meta, rx: [], tx: [], last: 0 }; appHist.set(id, h); }
+  if (meta) h.meta = meta;
+  h.rx.push(rx); h.tx.push(tx);
+  if (h.rx.length > SPARK_N) { h.rx.shift(); h.tx.shift(); }
+  if (rx || tx) h.last = ts;
+}
+
+async function initLive() {
+  try {
+    const r = await api("/api/recent?seconds=" + LIVE_N);
+    for (const it of r.items) {
+      liveTotals.push({ ts: it.ts, rx: it.rx, tx: it.tx });
+    }
+    const tail = r.items.slice(-SPARK_N);
+    const ids = new Set(); tail.forEach(it => Object.keys(it.apps).forEach(k => ids.add(+k)));
+    for (const id of ids) {
+      const meta = r.apps[id];
+      if (!meta || meta.category === "proxy") continue;
+      for (const it of tail) { const v = it.apps[id] || [0, 0]; pushAppSample(id, meta, v[0], v[1], it.ts); }
+    }
+  } catch (e) { console.warn(e); }
+  connect();
+}
+
+function connect() {
+  const es = new EventSource("/api/live");
+  es.onmessage = ev => onSnap(JSON.parse(ev.data));
+  es.onopen = () => $("#liveDot").classList.add("live");
+  es.onerror = () => { $("#liveDot").classList.remove("live"); };
+}
+
+function onSnap(s) {
+  if (lastSnap && s.ts <= lastSnap.ts) { lastSnap = s; return; }
+  lastSnap = s;
+  liveTotals.push({ ts: s.ts, rx: s.total.rx, tx: s.total.tx });
+  while (liveTotals.length > LIVE_N) liveTotals.shift();
+  const seen = new Set();
+  for (const a of s.apps) {
+    if (a.category === "proxy") continue;
+    seen.add(a.id);
+    pushAppSample(a.id, { id: a.id, name: a.name, category: a.category }, a.rx, a.tx, s.ts);
+    appHist.get(a.id).cur = a;
+  }
+  for (const [id, h] of appHist) if (!seen.has(id)) { pushAppSample(id, null, 0, 0, s.ts); h.cur = null; }
+  renderLive(s);
+}
+
+function renderLive(s) {
+  $("#hRx").textContent = fmtRate(s.total.rx); $("#hTx").textContent = fmtRate(s.total.tx);
+  $("#cRx").textContent = fmtRate(s.total.rx); $("#cTx").textContent = fmtRate(s.total.tx);
+  $("#cRxP").textContent = s.proxied.rx ? `其中经代理 ${fmtRate(s.proxied.rx)}` : "";
+  $("#cTxP").textContent = s.proxied.tx ? `其中经代理 ${fmtRate(s.proxied.tx)}` : "";
+  if (view !== "live") return;
+  drawChart($("#liveChart"), "line", {
+    ts: liveTotals.map(p => p.ts), gran: "1s", height: 200, fmtY: fmtRate,
+    series: [{ name: "下载", color: css("--s1"), values: liveTotals.map(p => p.rx) },
+             { name: "上传", color: css("--s2"), values: liveTotals.map(p => p.tx) }],
+  });
+  const showIdle = $("#showIdle").checked;
+  const rows = [...appHist.entries()]
+    .filter(([, h]) => h.cur || (showIdle && s.ts - h.last < 300))
+    .map(([id, h]) => ({ id, h, rx: h.cur?.rx || 0, tx: h.cur?.tx || 0, prx: (h.cur?.prx || 0) + (h.cur?.ptx || 0) }))
+    .sort((a, b) => (b.rx + b.tx) - (a.rx + a.tx) || (b.h.last - a.h.last));
+  const body = $("#liveBody");
+  if (!rows.length) { body.innerHTML = `<tr><td colspan="5" class="empty">当前没有应用在传输数据</td></tr>`; }
+  else body.innerHTML = rows.slice(0, 60).map(r => {
+    const m = r.h.meta || {};
+    const tot = r.h.rx.map((v, i) => v + r.h.tx[i]);
+    return `<tr class="click" data-id="${r.id}">
+      <td><div class="app">${icon(r.id, m.name)}<span class="nm">${esc(m.name)}</span><span class="tag">${CAT[m.category] || ""}</span></div></td>
+      <td class="num">${r.rx ? fmtRate(r.rx) : "–"}</td><td class="num">${r.tx ? fmtRate(r.tx) : "–"}</td>
+      <td class="num muted">${r.prx ? Math.round((r.prx / Math.max(1, r.rx + r.tx)) * 100) + "%" : "–"}</td>
+      <td>${sparkline(tot, css("--s1"))}</td></tr>`;
+  }).join("");
+  const pp = s.proxy_ports?.length ? `监听端口：${s.proxy_ports.join(", ")}。` : "未发现代理端口。";
+  const proxies = s.apps.filter(a => a.category === "proxy");
+  $("#proxyBox").innerHTML = (proxies.length
+    ? `<table><tbody>${proxies.map(a => `<tr><td><div class="app">${icon(a.id, a.name)}<span>${esc(a.name)}</span></div></td><td class="num">↓ ${fmtRate(a.rx)}</td><td class="num">↑ ${fmtRate(a.tx)}</td></tr>`).join("")}</tbody></table>`
+    : "代理进程当前没有流量。") + `<div style="margin-top:8px">${pp}</div>`;
+}
+$("#showIdle").addEventListener("change", () => lastSnap && renderLive(lastSnap));
+$("#liveBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) openApp(+tr.dataset.id); });
+
+async function loadSummary() {
+  try {
+    const s = await api("/api/summary");
+    $("#cToday").textContent = `${fmtBytes(s.today.rx)} / ${fmtBytes(s.today.tx)}`;
+    $("#cTodayP").textContent = `经代理 ${fmtBytes(s.today.prx + s.today.ptx)} · ${s.today.apps} 个应用`;
+    $("#cMonth").textContent = `${fmtBytes(s.month.rx)} / ${fmtBytes(s.month.tx)}`;
+    $("#cMonthP").textContent = `经代理 ${fmtBytes(s.month.prx + s.month.ptx)} · ${s.month.apps} 个应用`;
+  } catch (e) { console.warn(e); }
+}
+
+/* ===================== 历史 ===================== */
+let hRange = "today", hMetric = "both";
+const hidden = new Set();
+segment("#hRange", "r", r => { hRange = r; loadHistory(); });
+segment("#hMetric", "m", m => { hMetric = m; loadHistory(); });
+let lastUsage = null;
+
+async function loadHistory() {
+  $("#csvBtn").href = `/api/export.csv?range=${hRange}`;
+  const u = await api(`/api/usage?range=${hRange}&top=8`);
+  lastUsage = u;
+  renderHistory();
+}
+function renderHistory() {
+  const u = lastUsage; if (!u) return;
+  const pick = s => hMetric === "rx" ? s.rx : hMetric === "tx" ? s.tx : s.rx.map((v, i) => v + s.tx[i]);
+  const series = u.series.map(s => ({ name: s.name, id: s.id, color: colorFor(s.id), values: pick(s), hidden: hidden.has(s.name), s }));
+  let trx = 0, ttx = 0, tp = 0;
+  for (const s of u.series) { trx += s.rx.reduce((a, b) => a + b, 0); ttx += s.tx.reduce((a, b) => a + b, 0); tp += s.prx.reduce((a, b) => a + b, 0) + s.ptx.reduce((a, b) => a + b, 0); }
+  const proxyTot = u.proxy ? u.proxy.rx.reduce((a, b) => a + b, 0) + u.proxy.tx.reduce((a, b) => a + b, 0) : 0;
+  $("#hCards").innerHTML = `
+    <div class="card"><div class="k">下载</div><div class="v">${fmtBytes(trx)}</div></div>
+    <div class="card"><div class="k">上传</div><div class="v">${fmtBytes(ttx)}</div></div>
+    <div class="card"><div class="k">经代理</div><div class="v">${fmtBytes(tp)}</div><div class="sub">${trx + ttx ? Math.round(tp / (trx + ttx) * 100) : 0}% 的流量</div></div>
+    <div class="card"><div class="k">代理进程出口</div><div class="v">${fmtBytes(proxyTot)}</div><div class="sub">仅供核对，不计入合计</div></div>`;
+  if (!u.series.length) { $("#histChart").innerHTML = `<div class="empty">这个时间范围内还没有数据</div>`; $("#histLegend").innerHTML = ""; return; }
+  drawChart($("#histChart"), "stack", { ts: u.ts, gran: u.bucket, height: 280, series });
+  $("#histLegend").innerHTML = series.map(s => `<span data-n="${esc(s.name)}" class="${s.hidden ? "off" : ""}"><i class="swatch" style="background:${s.color}"></i>${esc(s.name)} · ${fmtBytes(s.values.reduce((a, b) => a + b, 0))}</span>`).join("");
+  const step = { "10s": "每 10 秒", "1m": "每分钟", "1h": "每小时", "1d": "每天" }[u.bucket];
+  $("#histNote").textContent = `${step}一根柱子；前 8 个应用单独着色，其余合并为“其他”。点击图例可隐藏或显示某个应用。`;
+}
+$("#histLegend").addEventListener("click", e => {
+  const sp = e.target.closest("span[data-n]"); if (!sp) return;
+  const n = sp.dataset.n; hidden.has(n) ? hidden.delete(n) : hidden.add(n); renderHistory();
+});
+
+/* ===================== 排行 ===================== */
+let rRange = "today", rCat = "all", rSort = "total", rankData = null;
+segment("#rRange", "r", r => { rRange = r; loadRank(); });
+segment("#rCat", "c", c => { rCat = c; renderRank(); });
+$("#rSearch").addEventListener("input", () => renderRank());
+$$("#v-rank th.sort").forEach(th => th.addEventListener("click", () => {
+  rSort = th.dataset.k;
+  $$("#v-rank th.sort").forEach(t => t.textContent = t.textContent.replace(" ▾", ""));
+  th.textContent += " ▾"; renderRank();
+}));
+async function loadRank() { rankData = await api(`/api/top?range=${rRange}`); renderRank(); }
+function renderRank() {
+  if (!rankData) return;
+  const q = $("#rSearch").value.trim().toLowerCase();
+  let apps = rankData.apps.filter(a => rCat === "all" ? a.category !== "proxy" : a.category === rCat)
+    .filter(a => !q || a.name.toLowerCase().includes(q) || (a.path || "").toLowerCase().includes(q));
+  const key = a => rSort === "total" ? a.rx + a.tx : rSort === "prx" ? a.prx + a.ptx : a[rSort];
+  apps.sort((a, b) => key(b) - key(a));
+  const sum = apps.reduce((s, a) => s + a.rx + a.tx, 0) || 1;
+  const max = Math.max(1, ...apps.map(a => a.rx + a.tx));
+  const c1 = css("--s1"), c2 = css("--s2");
+  $("#rankBody").innerHTML = apps.length ? apps.map((a, i) => {
+    const t = a.rx + a.tx, p = a.prx + a.ptx;
+    return `<tr class="click" data-id="${a.id}"><td class="muted">${i + 1}</td>
+      <td><div class="app">${icon(a.id, a.name)}<span class="nm" title="${esc(a.path)}">${esc(a.name)}</span><span class="tag">${CAT[a.category] || ""}</span></div></td>
+      <td class="num">${fmtBytes(a.rx)}</td><td class="num">${fmtBytes(a.tx)}</td><td class="num"><b>${fmtBytes(t)}</b></td>
+      <td class="num muted">${p ? fmtBytes(p) : "–"}</td>
+      <td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="width:160px" title="下载 ${fmtBytes(a.rx)} · 上传 ${fmtBytes(a.tx)}">
+        <i style="width:${(a.rx / max) * 100}%;background:${c1}"></i><i style="width:${(a.tx / max) * 100}%;background:${c2}"></i></div>
+        <span class="muted small">${((t / sum) * 100).toFixed(1)}%</span></div></td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="empty">没有数据</td></tr>`;
+}
+$("#rankBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) openApp(+tr.dataset.id); });
+
+/* ===================== 应用详情 ===================== */
+const dlg = $("#dlg");
+async function openApp(id) {
+  const [apps, hour, day] = await Promise.all([
+    api("/api/apps"), api(`/api/usage?range=48h&bucket=1h&app=${id}`), api(`/api/usage?range=30d&bucket=1d&app=${id}`)]);
+  const a = apps.find(x => x.id === id) || { name: "#" + id };
+  $("#dIco").innerHTML = icon(id, a.name);
+  $("#dName").textContent = a.name;
+  $("#dSub").textContent = CAT[a.category] || "";
+  const sum = (u, k) => (u.series[0]?.[k] || []).reduce((x, y) => x + y, 0);
+  const d = t => t ? new Date(t * 1000).toLocaleString() : "–";
+  $("#dKv").innerHTML = `
+    <div>路径</div><div>${esc(a.path || "–")}</div>
+    ${a.bundle_id ? `<div>Bundle ID</div><div>${esc(a.bundle_id)}</div>` : ""}
+    <div>首次记录</div><div>${d(a.first_seen)}</div><div>最近活动</div><div>${d(a.last_seen)}</div>
+    <div>30 天合计</div><div>下载 ${fmtBytes(sum(day, "rx"))} · 上传 ${fmtBytes(sum(day, "tx"))} · 经代理 ${fmtBytes(sum(day, "prx") + sum(day, "ptx"))}</div>`;
+  dlg.showModal();
+  const mk = u => {
+    const s = u.series[0] || { rx: u.ts.map(() => 0), tx: u.ts.map(() => 0) };
+    return [{ name: "下载", color: css("--s1"), values: s.rx }, { name: "上传", color: css("--s2"), values: s.tx }];
+  };
+  drawChart($("#dHour"), "stack", { ts: hour.ts, gran: "1h", height: 180, series: mk(hour) });
+  drawChart($("#dDay"), "stack", { ts: day.ts, gran: "1d", height: 180, series: mk(day) });
+}
+
+/* ---------- boot ---------- */
+initLive();
+loadSummary();
+setInterval(loadSummary, 10000);
+setInterval(() => { if (view === "history" && ["3h", "today", "24h"].includes(hRange)) loadHistory(); }, 30000);
+setInterval(() => { if (view === "rank" && ["today"].includes(rRange)) loadRank(); }, 30000);
+window.addEventListener("resize", () => { if (view === "history") renderHistory(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (view === "history") renderHistory(); });
+</script>
+</body>
+</html>
